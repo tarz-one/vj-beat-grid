@@ -49,3 +49,44 @@ class TestTotals:
 
     def test_loop_inexact(self):
         assert not core.is_loop_exact(10, 14.0625)  # 140.625
+
+
+class TestBeatFrames:
+    def test_reference_grid_start_1(self):
+        # 100 BPM @ 30 fps, start=1: beats 0,1,2,4,63
+        for n, expected in [(0, 1), (1, 19), (2, 37), (4, 73), (63, 1135)]:
+            assert core.beat_frame(1, n, 18.0) == expected
+
+    def test_fractional_fpb_rounds_per_beat(self):
+        # 128 BPM @ 30 fps = 14.0625 f/beat, start=1
+        assert core.beat_frame(1, 4, 14.0625) == 57   # 56.25 -> 56
+        assert core.beat_frame(1, 63, 14.0625) == 887  # 885.9375 -> 886
+
+    def test_half_even_rounding_is_pinned(self):
+        # 8 * 14.0625 = 112.5 exactly; Python round() is half-even -> 112
+        assert core.beat_frame(1, 8, 14.0625) == 113
+
+    def test_no_cumulative_drift(self):
+        fpb = 14.0625
+        for n in range(256):
+            ideal = 1 + n * fpb
+            assert abs(core.beat_frame(1, n, fpb) - ideal) <= 0.5
+
+
+class TestMarkerLabels:
+    def test_four_four(self):
+        assert core.marker_label(0, 4) == "1.1"
+        assert core.marker_label(3, 4) == "1.4"
+        assert core.marker_label(4, 4) == "2.1"
+        assert core.marker_label(63, 4) == "16.4"
+
+    def test_three_four(self):
+        assert core.marker_label(3, 3) == "2.1"
+
+
+class TestBeatIndices:
+    def test_every_beat(self):
+        assert core.beat_indices(8, 4, bars_only=False) == list(range(8))
+
+    def test_bars_only(self):
+        assert core.beat_indices(16, 4, bars_only=True) == [0, 4, 8, 12]
