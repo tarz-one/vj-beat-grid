@@ -11,7 +11,16 @@ bl_info = {
 
 import bpy
 
-from . import operators, ui
+if "operators" in locals():
+    # Re-imported over a live session (installer overwrite or Reload Scripts):
+    # rebinding via `from . import ...` would keep stale submodules cached in
+    # sys.modules, so force re-execution in dependency order.
+    import importlib
+    core = importlib.reload(core)
+    operators = importlib.reload(operators)
+    ui = importlib.reload(ui)
+else:
+    from . import core, operators, ui
 
 
 class VJBGSettings(bpy.types.PropertyGroup):
@@ -63,9 +72,13 @@ def register():
     for cls in _CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.Scene.bpm_grid = bpy.props.PointerProperty(type=VJBGSettings)
+    bpy.types.UI_MT_button_context_menu.append(operators.menu_button_context)
+    bpy.types.GRAPH_MT_channel.append(operators.menu_graph_channel)
 
 
 def unregister():
+    bpy.types.GRAPH_MT_channel.remove(operators.menu_graph_channel)
+    bpy.types.UI_MT_button_context_menu.remove(operators.menu_button_context)
     del bpy.types.Scene.bpm_grid
     for cls in reversed(_CLASSES):
         bpy.utils.unregister_class(cls)

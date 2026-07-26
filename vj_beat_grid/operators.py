@@ -144,4 +144,163 @@ class VJBG_OT_clear_markers(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASSES = (VJBG_OT_generate, VJBG_OT_clear_markers)
+# --- oscillators ------------------------------------------------------------
+
+def apply_oscillator_to_fcurve(fc, g, scene, midpoint):
+    """Add (or replace) our FNGENERATOR on fc using panel settings g.
+    Returns the modifier."""
+    remove_oscillators_from_fcurve(fc)
+    cycle = float(g.osc_beats_per_cycle)
+    mod = fc.modifiers.new("FNGENERATOR")
+    mod.name = core.encode_osc_name(cycle)
+    _set_waveform(mod, g.osc_waveform)
+    mod.use_additive = False
+    mod.amplitude = g.osc_amplitude
+    mod.value_offset = midpoint if g.osc_use_current_midpoint else 0.0
+    mod.phase_multiplier = core.phase_multiplier(g.bpm, g.fps, cycle)
+    mod.phase_offset = core.phase_offset(
+        g.osc_offset_beats, cycle, mod.phase_multiplier, scene.frame_start)
+    return mod
+
+
+def remove_oscillators_from_fcurve(fc):
+    """Remove all our tagged modifiers from fc. Returns count removed."""
+    ours = [m for m in fc.modifiers if core.parse_osc_name(m.name) is not None]
+    for m in ours:
+        fc.modifiers.remove(m)
+    return len(ours)
+
+
+def _resolve_button_target(context):
+    """From a right-clicked property button, return (id_data, full_path, index)
+    or None. Handles context.property returning either the owning ID or a
+    sub-struct, and either a bare identifier or a full-from-ID data path."""
+    prop = getattr(context, "property", None)
+    if not prop:
+        return None
+    ptr, path, index = prop
+    if isinstance(ptr, bpy.types.ID):
+        return ptr, path, index
+    id_data = ptr.id_data
+    if id_data is None:
+        return None
+    try:
+        full_path = ptr.path_from_id(path)
+    except ValueError:
+        full_path = path  # path was already full-from-ID
+    return id_data, full_path, index
+
+
+def _button_target_fcurves(context, create=False):
+    """F-Curves for the right-clicked property. With create=True, inserts a
+    baseline keyframe first when the property has no animation."""
+    target = _resolve_button_target(context)
+    if target is None:
+        return None, []
+    id_data, path, index = target
+
+    def _find():
+        return [fc for fc in _datablock_fcurves(id_data)
+                if fc.data_path == path and (index < 0 or fc.array_index == index)]
+
+    found = _find()
+    if not found and create:
+        try:
+            id_data.keyframe_insert(data_path=path, index=index)
+        except (RuntimeError, TypeError):
+            return (id_data, path, index), []
+        found = _find()
+    return (id_data, path, index), found
+
+
+def _current_value(id_data, path, index):
+    try:
+        val = id_data.path_resolve(path)
+    except ValueError:
+        return 0.0
+    if index >= 0:
+        try:
+            return float(val[index])
+        except TypeError:
+            pass
+    try:
+        return float(val)
+    except TypeError:
+        return 0.0
+
+
+class VJBG_OT_add_oscillator(bpy.types.Operator):
+    """Add a BPM-locked oscillator (Built-in Function modifier) to this
+    property / the selected F-Curves"""
+    bl_idname = "bpm_grid.add_oscillator"
+    bl_label = "Add BPM Oscillator"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        scene = context.scene
+        g = scene.bpm_grid
+        area = context.area.type if context.area else ""
+        applied = 0
+        if area == "GRAPH_EDITOR":
+            fcurves = list(context.selected_editable_fcurves or [])
+            if not fcurves:
+                self.report({"INFO"}, "No F-Curves selected in the Graph Editor")
+                return {"CANCELLED"}
+            frame = scene.frame_current
+            for fc in fcurves:
+                apply_oscillator_to_fcurve(fc, g, scene, midpoint=fc.evaluate(frame))
+                applied += 1
+        else:
+            target, fcurves = _button_target_fcurves(context, create=True)
+            if target is None:
+                self.report({"ERROR"}, "No property under the cursor")
+                return {"CANCELLED"}
+            if not fcurves:
+                self.report({"ERROR"}, "Property is not animatable")
+                return {"CANCELLED"}
+            id_data, path, index = target
+            for fc in fcurves:
+                mid = _current_value(id_data, path, fc.array_index if index < 0 else index)
+                apply_oscillator_to_fcurve(fc, g, scene, midpoint=mid)
+                applied += 1
+        self.report({"INFO"}, f"BPM oscillator on {applied} channel(s)")
+        return {"FINISHED"}
+
+
+class VJBG_OT_remove_oscillator(bpy.types.Operator):
+    """Remove BPM oscillator(s) from this property / the selected F-Curves"""
+    bl_idname = "bpm_grid.remove_oscillator"
+    bl_label = "Remove BPM Oscillator"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        area = context.area.type if context.area else ""
+        if area == "GRAPH_EDITOR":
+            fcurves = list(context.selected_editable_fcurves or [])
+        else:
+            _target, fcurves = _button_target_fcurves(context, create=False)
+        removed = sum(remove_oscillators_from_fcurve(fc) for fc in fcurves)
+        if not removed:
+            self.report({"INFO"}, "No BPM oscillators found here")
+            return {"CANCELLED"}
+        self.report({"INFO"}, f"Removed {removed} BPM oscillator(s)")
+        return {"FINISHED"}
+
+
+def menu_button_context(self, context):
+    if getattr(context, "property", None):
+        layout = self.layout
+        layout.separator()
+        layout.operator(VJBG_OT_add_oscillator.bl_idname, icon="FCURVE")
+        layout.operator(VJBG_OT_remove_oscillator.bl_idname)
+
+
+def menu_graph_channel(self, context):
+    layout = self.layout
+    layout.separator()
+    layout.operator(VJBG_OT_add_oscillator.bl_idname, icon="FCURVE")
+    layout.operator(VJBG_OT_remove_oscillator.bl_idname)
+
+
+CLASSES = (VJBG_OT_generate, VJBG_OT_clear_markers,
+           VJBG_OT_add_oscillator, VJBG_OT_remove_oscillator)
