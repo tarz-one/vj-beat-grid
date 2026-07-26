@@ -11,7 +11,7 @@ bl_info = {
 
 import bpy
 
-from . import ui
+from . import operators, ui
 
 
 class VJBGSettings(bpy.types.PropertyGroup):
@@ -56,7 +56,7 @@ class VJBGSettings(bpy.types.PropertyGroup):
         description="Internal JSON registry of markers created by Generate")
 
 
-_CLASSES = (VJBGSettings,) + ui.CLASSES
+_CLASSES = (VJBGSettings,) + operators.CLASSES + ui.CLASSES
 
 
 def register():
