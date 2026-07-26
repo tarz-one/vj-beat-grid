@@ -90,3 +90,47 @@ class TestBeatIndices:
 
     def test_bars_only(self):
         assert core.beat_indices(16, 4, bars_only=True) == [0, 4, 8, 12]
+
+
+class TestOscillatorMath:
+    def test_phase_multiplier_reference(self):
+        # 2*pi*(1/30)*(100/60) = 2*pi/18
+        assert core.phase_multiplier(100, 30, 1.0) == pytest.approx(0.34906585, abs=1e-8)
+
+    def test_phase_multiplier_halves_with_longer_cycle(self):
+        m1 = core.phase_multiplier(100, 30, 1.0)
+        m2 = core.phase_multiplier(100, 30, 2.0)
+        assert m2 == pytest.approx(m1 / 2)
+
+    def test_phase_multiplier_128(self):
+        # 2*pi*(1/30)*(128/60) = 256*pi/1800
+        assert core.phase_multiplier(128, 30, 1.0) == pytest.approx(0.4468042885, abs=1e-8)
+
+    def test_phase_offset_zero_on_downbeat_any_start(self):
+        # phase at frame_start must be 0 when offset_beats == 0
+        for start in (1, 0, 101):
+            m = core.phase_multiplier(100, 30, 1.0)
+            off = core.phase_offset(0.0, 1.0, m, start)
+            assert m * start + off == pytest.approx(0.0, abs=1e-12)
+
+    def test_phase_offset_in_beats(self):
+        m = core.phase_multiplier(100, 30, 1.0)
+        off = core.phase_offset(0.25, 1.0, m, 1)
+        # quarter beat ahead = tau/4 at the downbeat
+        assert m * 1 + off == pytest.approx(core.TAU / 4)
+
+
+class TestOscName:
+    @pytest.mark.parametrize("cycle,name", [
+        (0.25, "BPM Osc (x0.25)"),
+        (0.5, "BPM Osc (x0.5)"),
+        (1.0, "BPM Osc (x1)"),
+        (8.0, "BPM Osc (x8)"),
+    ])
+    def test_roundtrip(self, cycle, name):
+        assert core.encode_osc_name(cycle) == name
+        assert core.parse_osc_name(name) == cycle
+
+    @pytest.mark.parametrize("name", ["Generator", "BPM Osc", "BPM Osc (xfoo)", ""])
+    def test_foreign_names_return_none(self, name):
+        assert core.parse_osc_name(name) is None
