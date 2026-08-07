@@ -1,0 +1,15 @@
+schema_version = "1.0.0"
+
+id = "vj_beat_grid"
+version = "0.2.0"
+name = "VJ Beat Grid"
+tagline = "BPM-synced beat markers, loop-exact ranges and beat-locked motion"
+maintainer = "Bryan (tarz) <tarz.creative@gmail.com>"
+type = "add-on"
+
+website = "https://github.com/tarz-one/vj-beat-grid"
+tags = ["Animation", "Sequencer"]
+
+blender_version_min = "4.2.0"
+license = ["SPDX:GPL-3.0-or-later"]
+copyright = ["2026 Bryan (tarz)"]
