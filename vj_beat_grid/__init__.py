@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 bl_info = {
     "name": "VJ Beat Grid",
-    "author": "Bryan (tarz) + Claude",
+    "author": "Bryan Assi (tarz)",
     "version": (0, 2, 0),
     "blender": (3, 6, 0),
     "location": "3D View & Graph Editor sidebar ▸ Beat Grid",
